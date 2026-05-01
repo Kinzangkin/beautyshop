@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ShoppingBag, User, Menu, X } from "lucide-react";
+import { ShoppingBag, User, Menu, X, LogOut, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Session } from "next-auth";
+import { logoutUser } from "@/app/actions/auth";
 
-export function NavbarUser() {
+export function NavbarUser({ session }: { session: Session | null }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const toggleMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
@@ -42,10 +44,31 @@ export function NavbarUser() {
 
         {/* Right Icons */}
         <div className="flex items-center justify-end gap-4 md:gap-5 flex-1">
-          <Link href="/login" className="hover:text-gold transition-colors hidden sm:block">
-            <User className="w-5 h-5" strokeWidth={1.5} />
-            <span className="sr-only">Account</span>
-          </Link>
+          {session ? (
+            <div className="hidden sm:flex items-center gap-4">
+              <Link href="/dashboard" className="text-sm font-medium hover:text-gold transition-colors">
+                {session.user?.name?.split(' ')[0]}
+              </Link>
+              {session.user.role === 'ADMIN' && (
+                <Link href="/admin" className="p-2 hover:text-gold transition-colors" title="Admin Dashboard">
+                  <LayoutDashboard className="w-5 h-5" strokeWidth={1.5} />
+                </Link>
+              )}
+              <button 
+                onClick={() => logoutUser()}
+                className="p-2 hover:text-red-500 transition-colors"
+                title="Logout"
+              >
+                <LogOut className="w-5 h-5" strokeWidth={1.5} />
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" className="hover:text-gold transition-colors hidden sm:block">
+              <User className="w-5 h-5" strokeWidth={1.5} />
+              <span className="sr-only">Account</span>
+            </Link>
+          )}
+
           <Link href="/cart" className="hover:text-gold transition-colors relative">
             <ShoppingBag className="w-5 h-5" strokeWidth={1.5} />
             <span className="absolute -top-1.5 -right-2 bg-gold text-white text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center">
@@ -87,13 +110,28 @@ export function NavbarUser() {
         
         <div className="w-16 h-px bg-border my-4" />
         
-        <Link 
-          href="/login" 
-          onClick={toggleMenu}
-          className="text-lg font-medium hover:text-gold transition-colors flex items-center gap-2"
-        >
-          <User className="w-5 h-5" /> Account / Login
-        </Link>
+        {session ? (
+          <>
+            <div className="text-center">
+              <p className="text-sm text-primary/60 mb-2">Hello, {session.user?.name}</p>
+              <div className="flex flex-col gap-4">
+                <Link href="/dashboard" onClick={toggleMenu} className="text-lg font-medium hover:text-gold">My Account</Link>
+                {session.user.role === 'ADMIN' && (
+                  <Link href="/admin" onClick={toggleMenu} className="text-lg font-medium hover:text-gold">Admin Panel</Link>
+                )}
+                <button onClick={() => { logoutUser(); toggleMenu(); }} className="text-lg font-medium text-red-500">Logout</button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <Link 
+            href="/login" 
+            onClick={toggleMenu}
+            className="text-lg font-medium hover:text-gold transition-colors flex items-center gap-2"
+          >
+            <User className="w-5 h-5" /> Account / Login
+          </Link>
+        )}
       </div>
     </header>
   );

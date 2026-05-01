@@ -2,15 +2,16 @@
 
 import { supabaseAdmin } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
-
-// Menggunakan Dummy User ID seperti yang disepakati
-const DUMMY_USER_ID = "00000000-0000-0000-0000-000000000000";
+import { auth } from "@/lib/auth";
 
 export async function getCartItems() {
+  const session = await auth();
+  if (!session) return [];
+
   const { data, error } = await supabaseAdmin
     .from("cart_items")
     .select("*, product:products(*)")
-    .eq("user_id", DUMMY_USER_ID);
+    .eq("user_id", session.user.id);
 
   if (error) {
     console.error("Error fetching cart items:", error);
@@ -20,11 +21,16 @@ export async function getCartItems() {
 }
 
 export async function addToCart(productId: string, quantity: number = 1) {
+  const session = await auth();
+  if (!session) return { error: "Anda harus login untuk menambah ke keranjang." };
+
+  const userId = session.user.id;
+
   // Cek apakah produk sudah ada di keranjang
   const { data: existingItem } = await supabaseAdmin
     .from("cart_items")
     .select("*")
-    .eq("user_id", DUMMY_USER_ID)
+    .eq("user_id", userId)
     .eq("product_id", productId)
     .single();
 
@@ -41,7 +47,7 @@ export async function addToCart(productId: string, quantity: number = 1) {
     result = await supabaseAdmin
       .from("cart_items")
       .insert({
-        user_id: DUMMY_USER_ID,
+        user_id: userId,
         product_id: productId,
         quantity: quantity
       });
@@ -57,6 +63,9 @@ export async function addToCart(productId: string, quantity: number = 1) {
 }
 
 export async function updateCartQuantity(cartItemId: string, quantity: number) {
+  const session = await auth();
+  if (!session) return { error: "Unauthorized" };
+
   if (quantity <= 0) {
     return removeFromCart(cartItemId);
   }
@@ -64,7 +73,8 @@ export async function updateCartQuantity(cartItemId: string, quantity: number) {
   const { error } = await supabaseAdmin
     .from("cart_items")
     .update({ quantity })
-    .eq("id", cartItemId);
+    .eq("id", cartItemId)
+    .eq("user_id", session.user.id); // Security check
 
   if (error) {
     console.error("Error updating cart quantity:", error);
@@ -75,10 +85,14 @@ export async function updateCartQuantity(cartItemId: string, quantity: number) {
 }
 
 export async function removeFromCart(cartItemId: string) {
+  const session = await auth();
+  if (!session) return { error: "Unauthorized" };
+
   const { error } = await supabaseAdmin
     .from("cart_items")
     .delete()
-    .eq("id", cartItemId);
+    .eq("id", cartItemId)
+    .eq("user_id", session.user.id); // Security check
 
   if (error) {
     console.error("Error removing from cart:", error);

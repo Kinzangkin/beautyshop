@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import * as dotenv from 'dotenv';
+import bcrypt from "bcryptjs";
 dotenv.config({ path: '.env' });
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,27 +13,38 @@ if (!supabaseUrl || !supabaseServiceKey) {
 const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
 const DUMMY_USER_ID = "00000000-0000-0000-0000-000000000000";
+const ADMIN_ID = "11111111-1111-1111-1111-111111111111";
 
 async function main() {
   console.log("Seeding Database...");
   
-  // 1. Seed Dummy User
-  const { data: user, error: userError } = await supabaseAdmin.from("users").select("id").eq("id", DUMMY_USER_ID).single();
-  if (userError && userError.code !== 'PGRST116') {
-      console.error("Error checking user:", userError);
+  const hashedPassword = await bcrypt.hash("password123", 10);
+
+  // 1. Seed Users
+  // Admin
+  const { data: adminUser } = await supabaseAdmin.from("users").select("id").eq("id", ADMIN_ID).single();
+  if (!adminUser) {
+    await supabaseAdmin.from("users").insert({
+      id: ADMIN_ID,
+      name: "Super Admin",
+      email: "admin@luxe.com",
+      password: hashedPassword,
+      role: "ADMIN"
+    });
+    console.log("✅ Admin user created (admin@luxe.com / password123)");
   }
-  
+
+  // Dummy Customer
+  const { data: user } = await supabaseAdmin.from("users").select("id").eq("id", DUMMY_USER_ID).single();
   if (!user) {
-    const { error: insUserError } = await supabaseAdmin.from("users").insert({
+    await supabaseAdmin.from("users").insert({
       id: DUMMY_USER_ID,
       name: "Dummy Customer",
       email: "dummy@customer.com",
+      password: hashedPassword,
       role: "USER"
     });
-    if (insUserError) console.error("Error inserting user:", insUserError);
-    else console.log("✅ Dummy user created.");
-  } else {
-    console.log("✅ Dummy user exists.");
+    console.log("✅ Dummy user created (dummy@customer.com / password123)");
   }
 
   // 2. Seed Categories
@@ -41,14 +53,11 @@ async function main() {
 
   for (const catName of categoriesToInsert) {
     const { data: existingCat } = await supabaseAdmin.from("categories").select("id").eq("name", catName).limit(1).single();
-    
     if (existingCat) {
       categoryIds[catName] = existingCat.id;
     } else {
-      const { data: newCat, error: catError } = await supabaseAdmin.from("categories").insert({ name: catName }).select("id").single();
+      const { data: newCat } = await supabaseAdmin.from("categories").insert({ name: catName }).select("id").single();
       if (newCat) categoryIds[catName] = newCat.id;
-      if (catError) console.error(`Error category ${catName}:`, catError);
-      else console.log(`✅ Category '${catName}' created.`);
     }
   }
 
@@ -65,17 +74,13 @@ async function main() {
     if (existingProd) {
       insertedProducts.push(existingProd);
     } else {
-      const { data: newProd, error: prodError } = await supabaseAdmin.from("products").insert(prod).select("id, price").single();
-      if (newProd) {
-          insertedProducts.push(newProd);
-          console.log(`✅ Product '${prod.name}' created.`);
-      }
-      if (prodError) console.error(`Error product ${prod.name}:`, prodError);
+      const { data: newProd } = await supabaseAdmin.from("products").insert(prod).select("id, price").single();
+      if (newProd) insertedProducts.push(newProd);
     }
   }
 
   // 4. Seed Orders
-  console.log("Seeding multiple orders with different statuses...");
+  console.log("Seeding multiple orders...");
   await supabaseAdmin.from("orders").delete().eq("user_id", DUMMY_USER_ID);
 
   const orderVariations = [
@@ -86,7 +91,7 @@ async function main() {
   ];
 
   for (const variant of orderVariations) {
-    const { data: order, error: oError } = await supabaseAdmin.from("orders").insert({
+    const { data: order } = await supabaseAdmin.from("orders").insert({
       user_id: DUMMY_USER_ID,
       total: (insertedProducts[0]?.price || 0) + (insertedProducts[1]?.price || 0),
       status: variant.status,
@@ -102,22 +107,17 @@ async function main() {
         { order_id: order.id, product_id: insertedProducts[0].id, quantity: 1, price: insertedProducts[0].price },
         { order_id: order.id, product_id: insertedProducts[1].id, quantity: 1, price: insertedProducts[1].price }
       ]);
-    } else {
-      console.error(`Error seeding order ${variant.status}:`, oError);
     }
   }
-  console.log("✅ Varied orders created.");
 
-  // 5. Seed Cart Items
-  console.log("Checking cart...");
+  // 5. Seed Cart
   await supabaseAdmin.from("cart_items").delete().eq("user_id", DUMMY_USER_ID);
-  
-  if (insertedProducts.length >= 3) {
-    console.log("Inserting dummy cart items...");
-    await supabaseAdmin.from("cart_items").insert([
-      { user_id: DUMMY_USER_ID, product_id: insertedProducts[insertedProducts.length - 1].id, quantity: 1 },
-    ]);
-    console.log("✅ Cart items created.");
+  if (insertedProducts.length > 0) {
+    await supabaseAdmin.from("cart_items").insert({
+      user_id: DUMMY_USER_ID,
+      product_id: insertedProducts[0].id,
+      quantity: 1
+    });
   }
 
   console.log("🎉 Seeding script finished.");

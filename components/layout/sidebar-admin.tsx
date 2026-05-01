@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Package, Tags, ShoppingCart, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { logoutUser } from "@/app/actions/auth";
 
 export function SidebarAdmin() {
   const pathname = usePathname();
@@ -44,7 +45,10 @@ export function SidebarAdmin() {
       </nav>
 
       <div className="p-4 border-t border-primary-foreground/10">
-        <button className="flex items-center gap-3 px-4 py-3 w-full rounded-lg hover:bg-red-500/20 text-red-400 transition-colors text-left">
+        <button 
+          onClick={() => logoutUser()}
+          className="flex items-center gap-3 px-4 py-3 w-full rounded-lg hover:bg-red-500/20 text-red-400 transition-colors text-left"
+        >
           <LogOut className="w-5 h-5" />
           <span className="font-medium">Logout</span>
         </button>
